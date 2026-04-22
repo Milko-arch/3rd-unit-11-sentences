@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinguoKids: The Word Quest</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&family=Bubblegum+Sans&family=Fredoka+One&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --p-color: #6366f1;
+            --s-color: #f43f5e;
+            --bg-color: #f5f3ff;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            overflow-x: hidden;
+            user-select: none;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path fill="%23f59e0b" stroke="white" stroke-width="1.5" d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7.4-6.3-4.8-6.3 4.8 2.3-7.4-6-4.6h7.6z"/></svg>') 16 16, auto;
+        }
+        
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: radial-gradient(rgba(99, 102, 241, 0.05) 2px, transparent 2px);
+            background-size: 30px 30px;
+            z-index: -2;
+            pointer-events: none;
+        }
+
+        button, .cursor-pointer {
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path fill="%23ec4899" stroke="white" stroke-width="1.5" d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7.4-6.3-4.8-6.3 4.8 2.3-7.4-6-4.6h7.6z"/></svg>') 16 16, pointer !important;
+        }
+
+        .font-game { font-family: 'Bubblegum Sans', cursive; }
+        .font-bold-game { font-family: 'Fredoka One', cursive; }
+
+        .btn-bounce {
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 8px 0px rgba(0,0,0,0.1);
+        }
+        .btn-bounce:active {
+            transform: translateY(4px);
+            box-shadow: 0 4px 0px rgba(0,0,0,0.1);
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 4px solid white;
+            border-radius: 40px;
+        }
+
+        .cursor-pointer.glass {
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease;
+        }
+        .cursor-pointer.glass:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 40px rgba(99, 102, 241, 0.15), inset 0 0 15px rgba(255,255,255,0.8);
+        }
+        
+        .auto-play-highlight {
+            transform: scale(1.15) !important;
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.6), inset 0 0 20px rgba(255,255,255,1) !important;
+            border-color: #6366f1 !important;
+            z-index: 20;
+        }
+
+        .modal-overlay {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(4px);
+        }
+
+        .sparkle {
+            position: absolute;
+            pointer-events: none;
+            background: white;
+            border-radius: 50%;
+            animation: sparkleAnim 0.8s ease-out forwards;
+            z-index: 100;
+        }
+
+        @keyframes sparkleAnim {
+            0% { transform: translate(-50%, -50%) scale(0) rotate(0deg); opacity: 1; }
+            100% { transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1.5) rotate(180deg); opacity: 0; }
+        }
+
+        .map-path {
+            stroke-dasharray: 10;
+            animation: dash 5s linear infinite;
+            filter: drop-shadow(0px 0px 8px rgba(99, 102, 241, 0.6));
+        }
+        @keyframes dash { to { stroke-dashoffset: -100; } }
+
+        .robot-talking img, .group img, .robot-container img {
+            animation: robotBlink 4s infinite;
+        }
+
+        @keyframes robotBlink {
+            0%, 45%, 55%, 100% { clip-path: inset(0 0 0 0); }
+            50% { clip-path: inset(25% 0 25% 0); } 
+        }
+
+        .is-talking img {
+            animation: mouthMove 0.25s infinite alternate ease-in-out, robotBlink 4s infinite;
+        }
+
+        @keyframes mouthMove {
+            from { transform: scaleY(1); }
+            to { transform: scaleY(0.9); } 
+        }
+
+        footer {
+            margin-top: auto;
+        }
+
+        .robot-default-pos {
+            position: fixed;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+        }
+
+        .robot-spelling-pos {
+            position: relative !important;
+            bottom: auto !important;
+            left: auto !important;
+            transform: none !important;
+            margin: 20px auto 0 auto;
+            z-index: 10;
+        }
+
+        .bg-bubbles {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            animation: floatUp 15s infinite ease-in;
+            box-shadow: inset 0 0 10px rgba(255,255,255,0.8);
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-120vh) rotate(360deg); opacity: 0; }
+        }
+
+        .floating-feedback {
+            position: fixed;
+            font-family: 'Fredoka One', cursive;
+            font-size: 3.5rem;
+            color: #fde047;
+            text-shadow: 0px 4px 0px #d97706, 0px 0px 15px rgba(255,255,255,0.9);
+            z-index: 9999;
+            pointer-events: none;
+            animation: floatFeedback 1.5s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes floatFeedback {
+            0% { transform: translate(-50%, 0) scale(0.5) rotate(-10deg); opacity: 0; }
+            20% { transform: translate(-50%, -30px) scale(1.2) rotate(5deg); opacity: 1; }
+            80% { transform: translate(-50%, -60px) scale(1) rotate(0deg); opacity: 1; }
+            100% { transform: translate(-50%, -90px) scale(0.8); opacity: 0; }
+        }
+
+        .magic-trail {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #a78bfa;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            animation: trailFade 0.6s linear forwards;
+            box-shadow: 0 0 10px #818cf8;
+        }
+        @keyframes trailFade {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(0.1) translateY(20px); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- HUD -->
+    <div class="fixed top-0 left-0 right-0 p-4 z-50 flex justify-between items-start pointer-events-none">
+        <div class="flex flex-col gap-2 pointer-events-auto">
+            <div class="glass px-6 py-2 flex items-center gap-3 shadow-xl">
+                <span class="text-3xl">💎</span>
+                <span id="stars-count" class="text-2xl font-bold-game text-indigo-600">0</span>
+            </div>
+        </div>
+
+        <div class="flex flex-col items-end gap-2 pointer-events-auto">
+            <button onclick="showSection('map')" class="glass p-4 btn-bounce bg-white">
+                <span class="text-2xl">🏠</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- EL ROBOT -->
+    <div id="mission-toast" class="robot-default-pos animate__animated animate__fadeInUp flex flex-col items-center gap-2 pointer-events-none">
+        <p class="bg-white/90 px-4 py-2 rounded-2xl border-2 border-indigo-200 text-xs font-bold text-indigo-800 uppercase shadow-lg text-center max-w-[200px]" id="leo-talk">Hello! Let's play.</p>
+        <div id="leo-avatar-container" class="w-20 h-20 bg-white/90 rounded-full border-4 border-white flex items-center justify-center overflow-hidden shadow-2xl robot-container pointer-events-auto">
+            <img id="hud-avatar" src="https://api.dicebear.com/7.x/bottts/svg?seed=Leo" class="w-full h-full transition-transform duration-200" alt="Avatar">
+        </div>
+    </div>
+
+    <!-- NEXT MISSION MODAL -->
+    <div id="next-mission-modal" class="fixed inset-0 z-[200] modal-overlay flex items-center justify-center p-6 hidden">
+        <div class="glass max-w-md w-full p-8 text-center animate__animated animate__bounceIn">
+            <div class="text-6xl mb-4">🌟</div>
+            <h3 class="text-3xl font-bold-game text-indigo-600 mb-2">EXCELLENT WORK!</h3>
+            <p class="text-slate-600 mb-8 font-medium">You have reviewed all the words.</p>
+            <div class="flex flex-col gap-4">
+                <button onclick="handleContinueHere()" class="w-full py-4 bg-slate-200 text-slate-700 rounded-2xl font-bold-game text-lg btn-bounce">STAY HERE</button>
+                <button onclick="goToSpellingFromModal()" class="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold-game text-lg btn-bounce">GO TO MISSION 2 🕵️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DIPLOMA NAME MODAL -->
+    <div id="name-modal" class="fixed inset-0 z-[200] modal-overlay flex items-center justify-center p-6 hidden">
+        <div class="glass max-w-md w-full p-8 text-center animate__animated animate__zoomIn">
+            <h3 class="text-3xl font-bold-game text-indigo-600 mb-4">WELCOME HERO!</h3>
+            <p class="text-slate-600 mb-6 font-medium">Type your name to start the quest:</p>
+            <input type="text" id="student-name" placeholder="Your name..." class="w-full p-4 rounded-2xl border-4 border-indigo-100 focus:border-indigo-400 outline-none text-xl text-center font-bold mb-6">
+            <button onclick="confirmNameAndStart()" class="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold-game text-xl btn-bounce">START QUEST! 🚀</button>
+        </div>
+    </div>
+
+    <!-- Hero Selection -->
+    <div id="onboarding" class="fixed inset-0 z-[100] bg-gradient-to-br from-yellow-300 via-yellow-400 to-yellow-500 flex flex-col items-center justify-center p-6 text-indigo-900 overflow-y-auto">
+        <div class="max-w-xl w-full text-center py-10 flex-grow flex flex-col justify-center">
+            <div class="mb-4 animate__animated animate__fadeInDown">
+                <h1 class="text-7xl font-bold-game tracking-wider drop-shadow-2xl text-indigo-900">FOOTPRINTS</h1>
+                <p class="text-3xl font-game text-indigo-800 mt-2 uppercase tracking-widest">UNIT 11 THIRD GRADE</p>
+                <p class="text-lg font-game text-indigo-700/60 mt-1 uppercase">English Academy Quest</p>
+            </div>
+            
+            <div class="w-24 h-1 bg-indigo-900/30 mx-auto my-8 rounded-full"></div>
+
+            <h2 class="text-4xl font-game mb-8 animate__animated animate__fadeIn text-indigo-900">CHOOSE YOUR HERO!</h2>
+            <div class="grid grid-cols-2 gap-6 mb-12">
+                <div onclick="selectPower('blue', 'Leo')" class="glass p-6 cursor-pointer hover:scale-105 transition-all group">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Leo" class="w-32 h-32 mx-auto group-hover:rotate-12 transition-transform">
+                    <p class="mt-4 font-bold-game text-indigo-600 uppercase">Blue Bolt</p>
+                </div>
+                <div onclick="selectPower('pink', 'Mia')" class="glass p-6 cursor-pointer hover:scale-105 transition-all group">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Mia" class="w-32 h-32 mx-auto group-hover:-rotate-12 transition-transform">
+                    <p class="mt-4 font-bold-game text-pink-600 uppercase">Pink Fire</p>
+                </div>
+            </div>
+        </div>
+        <div class="w-full py-4 text-center text-indigo-800/60 font-medium text-sm animate__animated animate__fadeInUp">
+            By Ing. Milko Gonzales C
+        </div>
+    </div>
+
+    <main id="game-container" class="flex-grow pt-24 pb-32 px-4 transition-all duration-500 opacity-0 flex flex-col">
+        
+        <!-- MISSION MAP -->
+        <section id="map-section" class="max-w-md mx-auto relative h-[70vh] w-full flex flex-col items-center justify-around">
+            <div class="absolute inset-0 flex justify-center -z-10">
+                <svg width="100" height="100%" class="opacity-20">
+                    <line x1="50" y1="0" x2="50" y2="100%" stroke="indigo" stroke-width="8" stroke-dasharray="15" class="map-path" />
+                </svg>
+            </div>
+
+            <button onclick="startMission('learn')" class="relative group animate__animated animate__pulse animate__infinite">
+                <div class="w-20 h-20 rounded-full bg-white border-8 border-indigo-400 flex items-center justify-center text-3xl shadow-2xl group-hover:scale-110 transition-transform">🏝️</div>
+                <div class="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-indigo-600 text-white px-4 py-1 rounded-full font-bold text-[10px] whitespace-nowrap uppercase">Mission 1</div>
+            </button>
+
+            <button id="node-spelling" onclick="startMission('spelling')" class="relative group opacity-50 grayscale pointer-events-none">
+                <div class="w-20 h-20 rounded-full bg-white border-8 border-pink-400 flex items-center justify-center text-3xl shadow-2xl group-hover:scale-110 transition-transform">🕵️</div>
+                <div class="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-pink-600 text-white px-4 py-1 rounded-full font-bold text-[10px] whitespace-nowrap uppercase">Mission 2</div>
+            </button>
+
+            <button id="node-sentences" onclick="startMission('sentences')" class="relative group opacity-50 grayscale pointer-events-none">
+                <div class="w-20 h-20 rounded-full bg-white border-8 border-green-400 flex items-center justify-center text-3xl shadow-2xl group-hover:scale-110 transition-transform">📝</div>
+                <div class="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-green-600 text-white px-4 py-1 rounded-full font-bold text-[10px] whitespace-nowrap uppercase">Mission 3</div>
+            </button>
+
+            <button id="node-quiz" onclick="startMission('quiz')" class="relative group opacity-50 grayscale pointer-events-none">
+                <div class="w-28 h-28 rounded-[40px] bg-gradient-to-tr from-yellow-400 to-orange-500 border-8 border-white flex items-center justify-center text-5xl shadow-2xl group-hover:scale-110 transition-transform">🏰</div>
+                <div class="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-orange-600 text-white px-4 py-1 rounded-full font-bold text-[10px] whitespace-nowrap uppercase">Final Castle</div>
+            </button>
+        </section>
+
+        <!-- MISSION 2: SPELLING -->
+        <section id="spelling-section" class="hidden max-w-2xl mx-auto w-full">
+            <div class="glass p-10 text-center relative overflow-hidden">
+                <div class="flex items-center justify-center gap-4 mb-4">
+                    <div id="spelling-icon" class="text-9xl animate__animated animate__bounceIn">❓</div>
+                    <div class="flex flex-col gap-2">
+                        <button id="spelling-repeat-btn" class="w-16 h-16 bg-white border-4 border-indigo-400 rounded-full flex items-center justify-center text-2xl shadow-lg btn-bounce hover:bg-indigo-50 transition-colors">🔊</button>
+                        <button id="spelling-hint-btn" onclick="showSpellingHint()" class="w-16 h-16 bg-yellow-400 border-4 border-white rounded-full flex items-center justify-center text-2xl shadow-lg btn-bounce hidden animate__animated animate__jackInTheBox">💡</button>
+                    </div>
+                </div>
+                <div id="spelling-slots" class="flex justify-center flex-wrap gap-4 mb-12 min-h-[100px]"></div>
+                <div id="spelling-letters" class="flex flex-wrap justify-center gap-4"></div>
+                
+                <div class="mt-12 h-6 w-full bg-slate-100 rounded-full border-2 border-white overflow-hidden shadow-inner">
+                    <div id="spelling-progress" class="h-full bg-gradient-to-r from-pink-400 to-indigo-500 transition-all duration-700 ease-out" style="width: 0%"></div>
+                </div>
+                <p class="mt-2 text-xs font-bold text-slate-400 uppercase tracking-widest">Progress to Mission 3</p>
+
+                <div id="robot-anchor-spelling"></div>
+            </div>
+        </section>
+
+        <!-- MISSION 3: SENTENCES -->
+        <section id="sentences-section" class="hidden max-w-2xl mx-auto w-full">
+            <div class="glass p-10 text-center shadow-2xl relative min-h-[500px] flex flex-col justify-center">
+                <div class="mb-4 text-green-600 font-bold uppercase text-xs">Sentence Mission</div>
+                <div id="sentence-text" class="text-3xl font-game text-indigo-900 mb-12 leading-relaxed bg-indigo-50 p-8 rounded-3xl border-4 border-dashed border-indigo-200">
+                    <!-- Sentence here -->
+                </div>
+                <div id="sentence-options" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Options here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- MISSION 1: LEARN -->
+        <section id="learn-section" class="hidden w-full">
+            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6 max-w-6xl mx-auto" id="learn-grid"></div>
+            
+            <!-- Botón de Auto-Play -->
+            <div id="autoplay-container" class="mt-12 flex justify-center w-full animate__animated animate__fadeInUp">
+                <button onclick="startAutoLearn()" class="px-8 py-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-3xl font-bold-game text-2xl btn-bounce shadow-[0_10px_20px_rgba(99,102,241,0.4)] flex items-center gap-3">
+                    <span>▶️</span> AUTO-PLAY LESSON
+                </button>
+            </div>
+        </section>
+
+        <!-- FINAL MISSION: CASTLE QUIZ -->
+        <section id="quiz-section" class="hidden max-w-2xl mx-auto w-full">
+            <div id="quiz-card" class="glass p-12 text-center shadow-2xl relative min-h-[500px] flex flex-col justify-center">
+            </div>
+        </section>
+
+    </main>
+
+    <footer id="main-footer" class="w-full py-6 text-center text-indigo-400 font-medium text-sm opacity-60">
+        By Ing. Milko Gonzales C
+    </footer>
+
+    <script>
+        let audioCtx;
+        function playClickSound() {
+            try {
+                if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.05);
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime); 
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } catch(e) {}
+        }
+
+        function triggerHaptic(type = 'click') {
+            if (!navigator.vibrate) return;
+            try {
+                if (type === 'click') navigator.vibrate(10);
+                if (type === 'error') navigator.vibrate([30, 40, 30]);
+                if (type === 'success') navigator.vibrate([20, 30, 20, 30, 20]);
+                if (type === 'combo') navigator.vibrate([50, 50, 50, 50, 100]);
+            } catch(e) {}
+        }
+
+        document.addEventListener('click', (e) => {
+            if(e.target.closest('button') || e.target.closest('.cursor-pointer')) {
+                playClickSound();
+                triggerHaptic('click');
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if(Math.random() > 0.4) return;
+            const trail = document.createElement('div');
+            trail.className = 'magic-trail';
+            trail.style.left = (e.pageX - 4) + 'px';
+            trail.style.top = (e.pageY - 4) + 'px';
+            document.body.appendChild(trail);
+            setTimeout(() => trail.remove(), 600);
+        });
+
+        function createBackgroundBubbles() {
+            const container = document.createElement('div');
+            container.className = 'bg-bubbles';
+            document.body.appendChild(container);
+            for(let i=0; i<15; i++) {
+                const bubble = document.createElement('div');
+                bubble.className = 'bubble';
+                bubble.style.left = Math.random() * 100 + '%';
+                const size = Math.random() * 40 + 20;
+                bubble.style.width = size + 'px';
+                bubble.style.height = size + 'px';
+                bubble.style.animationDuration = (Math.random() * 15 + 10) + 's';
+                bubble.style.animationDelay = (Math.random() * 5) + 's';
+                container.appendChild(bubble);
+            }
+        }
+        window.addEventListener('DOMContentLoaded', createBackgroundBubbles);
+
+        function showFloatingFeedback() {
+            const feedbackWords = ["AWESOME!", "GREAT!", "SUPER!", "PERFECT!", "NICE!"];
+            const text = feedbackWords[Math.floor(Math.random() * feedbackWords.length)];
+            const el = document.createElement('div');
+            el.className = 'floating-feedback';
+            el.innerText = text;
+            el.style.left = '50%';
+            el.style.top = '50%';
+            document.body.appendChild(el);
+            triggerHaptic('success');
+            setTimeout(() => el.remove(), 1500);
+        }
+
+        function showComboFeedback(streak) {
+            const el = document.createElement('div');
+            el.className = 'fixed top-[20%] left-1/2 -translate-x-1/2 font-bold-game text-6xl text-orange-500 z-[9999] pointer-events-none animate__animated animate__tada';
+            el.style.textShadow = '0 6px 0 #b45309, 0 0 30px rgba(255,255,255,0.9)';
+            el.innerHTML = `🔥 ${streak} IN A ROW!`;
+            document.body.appendChild(el);
+            triggerHaptic('combo');
+            setTimeout(() => {
+                el.classList.replace('animate__tada', 'animate__fadeOutUp');
+                setTimeout(() => el.remove(), 1000);
+            }, 1500);
+        }
+
+        const originalVocabulary = [
+            { word: 'TALK', icon: '💬', sentence: 'I like to ___ to my friends.' },
+            { word: 'CROSS', icon: '❌', sentence: 'Look both ways before you ___ the street.' },
+            { word: 'AWFUL', icon: '😖', sentence: 'The weather was ___, it rained all day.' },
+            { word: 'ALMOST', icon: '🤏', sentence: 'I am ___ finished with my homework.' },
+            { word: 'LAW', icon: '⚖️', sentence: 'A policeman helps protect the ___.' },
+            { word: 'CLOTH', icon: '🧣', sentence: 'She used a soft ___ to clean the table.' },
+            { word: 'COST', icon: '💰', sentence: 'How much does that toy ___?' },
+            { word: 'CRAWL', icon: '👶', sentence: 'Babies learn to ___ before they walk.' },
+            { word: 'CHALK', icon: '🖍️', sentence: 'The teacher used white ___ on the board.' },
+            { word: 'ALSO', icon: '➕', sentence: 'I like pizza and I ___ like pasta.' },
+            { word: 'RAW', icon: '🥩', sentence: 'You should not eat ___ meat.' },
+            { word: 'SALT', icon: '🧂', sentence: 'I put a little ___ on my fries.' },
+            { word: 'WALL', icon: '🧱', sentence: 'The cat is sitting on top of the ___.' },
+            { word: 'LAWN', icon: '🌱', sentence: 'The grass in the ___ is very green.' },
+            { word: 'SOFT', icon: '🧸', sentence: 'My teddy bear is very ___.' },
+            { word: 'SMALL', icon: '🐜', sentence: 'An ant is a very ___ insect.' },
+            { word: 'OFTEN', icon: '📅', sentence: 'I ___ play football on weekends.' },
+            { word: 'STRAWBERRY', icon: '🍓', sentence: 'I love to eat red ___ ice cream.' }
+        ];
+
+        let state = {
+            stars: 0,
+            userPower: 'blue',
+            heroName: 'Leo',
+            studentName: '',
+            currentSection: 'map',
+            spellingIdx: 0,
+            spellingErrors: 0,
+            sentenceIdx: 0,
+            sentenceCorrect: 0,
+            quizIdx: 0,
+            quizCorrect: 0,
+            quizStreak: 0,
+            isAutoPlaying: false,
+            currentVocab: [...originalVocabulary],
+            unlockedLevels: ['learn'],
+            finalScore: 0,
+            learnedWords: new Set()
+        };
+
+        // Atajos de teclado
+        window.addEventListener('keydown', (e) => {
+            // Control + O: Auto-completar misiones (sección actual)
+            if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+                e.preventDefault();
+                if (state.currentSection === 'spelling') {
+                    state.spellingIdx = originalVocabulary.length;
+                    renderSpelling();
+                } else if (state.currentSection === 'sentences') {
+                    state.sentenceIdx = originalVocabulary.length;
+                    state.sentenceCorrect = originalVocabulary.length;
+                    renderSentences();
+                } else if (state.currentSection === 'quiz') {
+                    state.quizIdx = state.currentVocab.length;
+                    state.quizCorrect = state.currentVocab.length; 
+                    renderQuiz();
+                }
+            }
+
+            // Control + L: Cambiar de sección directamente
+            if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+                e.preventDefault();
+                const sections = ['map', 'learn', 'spelling', 'sentences', 'quiz'];
+                let currentIndex = sections.indexOf(state.currentSection);
+                let nextIndex = (currentIndex + 1) % sections.length;
+                startMission(sections[nextIndex]);
+                showFloatingFeedback(); // Feedback visual del cambio
+            }
+        });
+
+        function selectPower(color, name) {
+            state.userPower = color;
+            state.heroName = name;
+            document.documentElement.style.setProperty('--p-color', color === 'blue' ? '#6366f1' : '#ec4899');
+            document.getElementById('hud-avatar').src = `https://api.dicebear.com/7.x/bottts/svg?seed=${name}`;
+            document.getElementById('name-modal').classList.remove('hidden');
+        }
+
+        function confirmNameAndStart() {
+            const inputName = document.getElementById('student-name').value;
+            if(!inputName.trim()) {
+                document.getElementById('student-name').classList.add('animate__animated', 'animate__shakeX', 'border-red-400');
+                triggerHaptic('error');
+                setTimeout(() => document.getElementById('student-name').classList.remove('animate__animated', 'animate__shakeX'), 500);
+                return;
+            }
+            state.studentName = inputName;
+            
+            document.getElementById('name-modal').classList.add('hidden');
+            document.getElementById('onboarding').classList.add('animate__animated', 'animate__fadeOutUp');
+            
+            setTimeout(() => {
+                document.getElementById('onboarding').classList.add('hidden');
+                document.getElementById('game-container').classList.remove('opacity-0');
+                updateSpeech(`Hi ${state.studentName}! I'm ${state.heroName}. Welcome to the Quest!`);
+                confetti({ particleCount: 150, spread: 100, origin: { y: 0.5 } }); 
+                triggerHaptic('success');
+            }, 500);
+        }
+
+        function updateSpeech(text) {
+            document.getElementById('leo-talk').innerText = text;
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'en-US';
+            const avatarContainer = document.getElementById('leo-avatar-container');
+            utter.onstart = () => avatarContainer.classList.add('is-talking');
+            utter.onend = () => avatarContainer.classList.remove('is-talking');
+            speechSynthesis.speak(utter);
+        }
+
+        function playWord(word) {
+            speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(word.toLowerCase());
+            utter.lang = 'en-US';
+            utter.rate = 0.7;
+            speechSynthesis.speak(utter);
+        }
+
+        function playSentence(text) {
+            speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'en-US';
+            utter.rate = 0.9;
+            speechSynthesis.speak(utter);
+        }
+
+        function startMission(id) {
+            state.isAutoPlaying = false;
+            if(id === 'learn') resetLearning();
+
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById(`${id}-section`);
+            if(target) target.classList.remove('hidden');
+            state.currentSection = id;
+            
+            const robot = document.getElementById('mission-toast');
+            if(id === 'spelling') {
+                document.getElementById('robot-anchor-spelling').appendChild(robot);
+                robot.classList.remove('robot-default-pos');
+                robot.classList.add('robot-spelling-pos');
+                state.spellingIdx = 0; 
+                state.spellingErrors = 0;
+                renderSpelling(); 
+            } else if (id === 'sentences') {
+                document.body.appendChild(robot);
+                robot.classList.remove('robot-spelling-pos');
+                robot.classList.add('robot-default-pos');
+                state.sentenceIdx = 0;
+                state.sentenceCorrect = 0;
+                renderSentences();
+            } else {
+                document.body.appendChild(robot);
+                robot.classList.remove('robot-spelling-pos');
+                robot.classList.add('robot-default-pos');
+                if(id === 'learn') renderLearn();
+                if(id === 'quiz') { state.quizIdx = 0; state.quizCorrect = 0; state.quizStreak = 0; renderQuiz(); }
+            }
+        }
+
+        function showSection(id) { startMission(id); }
+
+        function resetLearning() {
+            state.learnedWords.clear();
+        }
+
+        function renderLearn() {
+            const grid = document.getElementById('learn-grid');
+            grid.innerHTML = originalVocabulary.map((v, i) => `
+                <div id="learn-card-${i}" onclick="learnClick(this, '${v.word}')" class="glass p-6 cursor-pointer btn-bounce flex flex-col items-center group relative transition-all duration-300">
+                    <div class="word-check absolute top-4 right-4 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center text-white text-[10px] scale-0 transition-transform ${state.learnedWords.has(v.word) ? 'scale-100' : ''}">✓</div>
+                    <span class="text-5xl group-hover:scale-125 transition-transform">${v.icon}</span>
+                    <span class="mt-4 font-bold-game text-xl text-indigo-600 uppercase">${v.word}</span>
+                </div>
+            `).join('');
+            updateSpeech("Tap the cards to hear the words!");
+        }
+
+        async function startAutoLearn() {
+            if(state.isAutoPlaying) return;
+            state.isAutoPlaying = true;
+            document.getElementById('autoplay-container').classList.add('hidden');
+            updateSpeech("Listen carefully!");
+            
+            for(let i=0; i<originalVocabulary.length; i++) {
+                if(!state.isAutoPlaying || state.currentSection !== 'learn') break;
+                const card = document.getElementById(`learn-card-${i}`);
+                if(card) {
+                    card.classList.add('auto-play-highlight');
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    learnClick(card, originalVocabulary[i].word);
+                    await new Promise(r => setTimeout(r, 2000));
+                    card.classList.remove('auto-play-highlight');
+                }
+            }
+            state.isAutoPlaying = false;
+        }
+
+        function learnClick(el, word) {
+            playWord(word);
+            createSparkles(el);
+            
+            const check = el.querySelector('.word-check');
+            if (check && !state.learnedWords.has(word)) {
+                check.classList.remove('scale-0');
+                check.classList.add('scale-100', 'animate__animated', 'animate__bounceIn');
+                state.learnedWords.add(word);
+                updateStars(1);
+            }
+
+            if (state.learnedWords.size === originalVocabulary.length) {
+                if (!state.unlockedLevels.includes('spelling')) {
+                    state.unlockedLevels.push('spelling');
+                    const node = document.getElementById('node-spelling');
+                    node.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+                    node.classList.add('animate__animated', 'animate__rubberBand');
+                }
+                setTimeout(showNextMissionModal, 1200);
+            }
+        }
+
+        function showNextMissionModal() {
+            document.getElementById('next-mission-modal').classList.remove('hidden');
+            triggerHaptic('success');
+        }
+
+        function closeNextMissionModal() {
+            document.getElementById('next-mission-modal').classList.add('hidden');
+        }
+
+        function handleContinueHere() {
+            closeNextMissionModal();
+            resetLearning();
+            renderLearn();
+        }
+
+        function goToSpellingFromModal() {
+            closeNextMissionModal();
+            startMission('spelling');
+        }
+
+        function renderSpelling() {
+            const progress = (state.spellingIdx / originalVocabulary.length) * 100;
+            document.getElementById('spelling-progress').style.width = `${progress}%`;
+            document.getElementById('spelling-hint-btn').classList.add('hidden');
+
+            if (state.spellingIdx >= originalVocabulary.length) {
+                if(!state.unlockedLevels.includes('sentences')) {
+                    state.unlockedLevels.push('sentences');
+                    const node = document.getElementById('node-sentences');
+                    node.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+                }
+                updateSpeech("Great job! Now let's try some sentences!");
+                triggerHaptic('success');
+                setTimeout(() => startMission('sentences'), 1500);
+                return;
+            }
+
+            const current = originalVocabulary[state.spellingIdx];
+            document.getElementById('spelling-icon').innerText = current.icon;
+            document.getElementById('spelling-repeat-btn').onclick = () => playWord(current.word);
+
+            document.getElementById('spelling-slots').innerHTML = current.word.split('').map(() => `
+                <div class="w-14 h-16 border-4 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-3xl font-bold-game text-indigo-600 bg-white/50 transition-all duration-300"></div>
+            `).join('');
+            
+            const letters = current.word.split('').sort(() => Math.random() - 0.5);
+            document.getElementById('spelling-letters').innerHTML = letters.map(l => `
+                <button onclick="checkLetter('${l}', this)" class="w-14 h-14 glass font-bold-game text-2xl text-slate-700 btn-bounce uppercase">${l}</button>
+            `).join('');
+            playWord(current.word);
+        }
+
+        function checkLetter(l, btn) {
+            const word = originalVocabulary[state.spellingIdx].word;
+            const slots = document.getElementById('spelling-slots').children;
+            const next = Array.from(slots).findIndex(s => s.innerText === "");
+            
+            if(word[next] === l) {
+                slots[next].innerText = l;
+                btn.classList.add('opacity-0', 'pointer-events-none');
+                if(Array.from(slots).every(s => s.innerText !== "")) {
+                    confetti({ particleCount: 30, spread: 60, origin: { y: 0.7 } });
+                    showFloatingFeedback(); 
+                    state.spellingIdx++;
+                    setTimeout(renderSpelling, 1500);
+                }
+            } else {
+                state.spellingErrors++;
+                triggerHaptic('error');
+                btn.classList.add('animate__animated', 'animate__headShake', 'bg-red-50');
+                setTimeout(() => btn.classList.remove('animate__animated', 'animate__headShake', 'bg-red-50'), 500);
+                if(state.spellingErrors >= 3) document.getElementById('spelling-hint-btn').classList.remove('hidden');
+            }
+        }
+
+        function showSpellingHint() {
+            const word = originalVocabulary[state.spellingIdx].word;
+            const slots = document.getElementById('spelling-slots').children;
+            Array.from(slots).forEach((slot, i) => { if(!slot.innerText) slot.innerText = word[i]; });
+            setTimeout(() => { Array.from(slots).forEach((slot, i) => slot.innerText = ""); }, 1000);
+        }
+
+        function renderSentences() {
+            if (state.sentenceIdx >= originalVocabulary.length) {
+                if(!state.unlockedLevels.includes('quiz')) {
+                    state.unlockedLevels.push('quiz');
+                    const node = document.getElementById('node-quiz');
+                    node.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+                }
+                updateSpeech("Sentences finished! Final challenge ahead!");
+                setTimeout(() => startMission('quiz'), 2000);
+                return;
+            }
+
+            const current = originalVocabulary[state.sentenceIdx];
+            document.getElementById('sentence-text').innerText = current.sentence;
+            
+            let options = [current.word];
+            const others = originalVocabulary.filter(v => v.word !== current.word);
+            while(options.length < 4) {
+                const rnd = others[Math.floor(Math.random() * others.length)].word;
+                if(!options.includes(rnd)) options.push(rnd);
+            }
+            options.sort(() => Math.random() - 0.5);
+
+            document.getElementById('sentence-options').innerHTML = options.map(opt => `
+                <button onclick="checkSentenceAnswer('${opt}', this)" class="glass p-5 text-2xl font-bold-game text-indigo-700 btn-bounce uppercase">${opt}</button>
+            `).join('');
+
+            // NEW: Read the incomplete sentence
+            updateSpeech("Complete the sentence: " + current.sentence.replace('___', '...blank...'));
+        }
+
+        function checkSentenceAnswer(answer, btn) {
+            const current = originalVocabulary[state.sentenceIdx];
+            const btns = btn.parentElement.querySelectorAll('button');
+            btns.forEach(b => b.style.pointerEvents = 'none');
+
+            if(answer === current.word) {
+                state.sentenceCorrect++;
+                btn.classList.add('bg-green-400', 'text-white', 'border-green-500');
+                const fullSentence = current.sentence.replace('___', current.word);
+                document.getElementById('sentence-text').innerText = fullSentence;
+                
+                // NEW: Show feedback and read full sentence
+                showFloatingFeedback();
+                confetti({ particleCount: 20 });
+                updateSpeech("Correct! " + fullSentence);
+                
+                state.sentenceIdx++;
+                setTimeout(renderSentences, 3500);
+            } else {
+                triggerHaptic('error');
+                btn.classList.add('bg-red-400', 'text-white', 'border-red-500', 'animate__animated', 'animate__shakeX');
+                
+                // NEW: Voice feedback for wrong answer
+                updateSpeech("Oh no, that's wrong! Try again.");
+                
+                setTimeout(() => {
+                    btns.forEach(b => {
+                        b.style.pointerEvents = 'auto';
+                        b.classList.remove('bg-red-400', 'text-white', 'border-red-500', 'animate__animated', 'animate__shakeX');
+                    });
+                }, 1500);
+            }
+        }
+
+        function renderQuiz() {
+            const card = document.getElementById('quiz-card');
+            if(state.quizIdx >= state.currentVocab.length) { finishQuiz(); return; }
+            
+            const current = state.currentVocab[state.quizIdx];
+            let options = [current.word];
+            const others = originalVocabulary.filter(v => v.word !== current.word);
+            while(options.length < 4) {
+                const rnd = others[Math.floor(Math.random() * others.length)].word;
+                if(!options.includes(rnd)) options.push(rnd);
+            }
+            options.sort(() => Math.random() - 0.5);
+
+            let comboHTML = '';
+            if(state.quizStreak >= 2) comboHTML = `<div class="absolute -top-6 left-1/2 -translate-x-1/2 bg-orange-500 text-white font-bold-game px-4 py-1 rounded-full animate__animated animate__heartBeat shadow-lg">🔥 STREAK x${state.quizStreak}</div>`;
+
+            card.innerHTML = `
+                ${comboHTML}
+                <div class="mb-4 text-indigo-600 font-bold uppercase text-xs">Question ${state.quizIdx + 1}/${state.currentVocab.length}</div>
+                <div class="text-9xl mb-4 animate__animated animate__zoomIn">${current.icon}</div>
+                <button onclick="playWord('${current.word}')" class="w-14 h-14 mx-auto mb-8 bg-white border-2 border-indigo-200 rounded-full flex items-center justify-center text-xl shadow-md btn-bounce hover:bg-indigo-50 transition-colors">🔊</button>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    ${options.map(opt => `
+                        <button onclick="checkQuizAnswer('${opt}', this)" class="glass p-6 text-3xl font-bold-game text-indigo-700 btn-bounce uppercase">${opt}</button>
+                    `).join('')}
+                </div>
+            `;
+            playWord(current.word);
+        }
+
+        function checkQuizAnswer(answer, btn) {
+            const current = state.currentVocab[state.quizIdx];
+            if(answer === current.word) {
+                state.quizCorrect++;
+                state.quizStreak++;
+                btn.classList.add('bg-green-400', 'text-white', 'border-green-500');
+                confetti({ particleCount: 15 });
+                showFloatingFeedback(); 
+                if(state.quizStreak >= 3) showComboFeedback(state.quizStreak);
+            } else {
+                state.quizStreak = 0;
+                triggerHaptic('error');
+                btn.classList.add('bg-red-400', 'text-white', 'border-red-500', 'animate__animated', 'animate__shakeX');
+            }
+            state.quizIdx++;
+            btn.parentElement.querySelectorAll('button').forEach(b => b.style.pointerEvents = 'none');
+            setTimeout(renderQuiz, 1000);
+        }
+
+        function finishQuiz() {
+            const totalQuestions = originalVocabulary.length * 2;
+            const totalCorrect = state.sentenceCorrect + state.quizCorrect;
+            state.finalScore = Math.round((totalCorrect / totalQuestions) * 100);
+            
+            const card = document.getElementById('quiz-card');
+            if(state.finalScore >= 70) {
+                triggerHaptic('success');
+                card.innerHTML = `
+                    <h2 class="text-5xl font-bold-game text-yellow-500 mb-6 animate__animated animate__tada">MISSION COMPLETE!</h2>
+                    <div class="text-9xl mb-8 animate__animated animate__bounceIn">🏆</div>
+                    <p class="text-2xl font-bold-game text-slate-600 mb-8">Final Score: ${state.finalScore}%</p>
+                    <div class="flex flex-col gap-4 max-w-sm mx-auto">
+                        <button onclick="generateCertificate(state.finalScore, state.studentName.toUpperCase())" class="glass px-8 py-4 text-xl font-bold-game bg-indigo-600 text-white btn-bounce uppercase">Get Diploma</button>
+                        <button onclick="restartGameQuest()" class="glass px-8 py-4 text-lg font-bold-game bg-slate-200 text-slate-700 btn-bounce uppercase">RESTART QUEST</button>
+                    </div>
+                `;
+                confetti({ particleCount: 200, spread: 160, origin: { y: 0.6 } });
+            } else {
+                triggerHaptic('error');
+                card.innerHTML = `
+                    <h2 class="text-5xl font-bold-game text-red-500 mb-6">NOT ENOUGH!</h2>
+                    <div class="text-8xl mb-8">📚</div>
+                    <p class="text-xl font-medium text-slate-600 mb-8">You need 70% to pass. Your score: ${state.finalScore}%</p>
+                    <button onclick="startMission('quiz')" class="glass px-8 py-4 text-xl font-bold-game bg-orange-500 text-white btn-bounce uppercase">Restart Quiz</button>
+                `;
+            }
+        }
+
+        function restartGameQuest() {
+            state.quizIdx = 0; state.quizCorrect = 0; state.spellingIdx = 0; state.sentenceIdx = 0; state.sentenceCorrect = 0; state.quizStreak = 0;
+            showSection('map');
+        }
+
+        function generateCertificate(score, name) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('l', 'mm', 'a4');
+            const w = doc.internal.pageSize.getWidth();
+            const h = doc.internal.pageSize.getHeight();
+            doc.setDrawColor(99, 102, 241);
+            doc.setLineWidth(5);
+            doc.rect(10, 10, w-20, h-20);
+            doc.setTextColor(30, 41, 59);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(36);
+            doc.text("DIPLOMA OF EXCELLENCE", w/2, 40, { align: 'center' });
+            doc.setFontSize(14);
+            doc.text("AWARDED TO", w/2, 60, { align: 'center' });
+            doc.setTextColor(79, 70, 229);
+            doc.setFontSize(44);
+            doc.text(name, w/2, 85, { align: 'center' });
+            doc.setTextColor(71, 85, 105);
+            doc.setFontSize(16);
+            doc.text(`For scoring ${score}% in FOOTPRINTS Unit 11`, w/2, 105, { align: 'center' });
+            doc.setFontSize(12);
+            doc.text("Vocabulary - Spelling - Grammar Mastery", w/2, 115, { align: 'center' });
+            doc.save(`Diploma_${name}.pdf`);
+        }
+
+        function updateStars(n) {
+            state.stars += n;
+            const counter = document.getElementById('stars-count');
+            if(counter) counter.innerText = state.stars;
+        }
+
+        function createSparkles(el) {
+            const rect = el.getBoundingClientRect();
+            for(let i=0; i<6; i++) {
+                const s = document.createElement('div');
+                s.className = 'sparkle';
+                s.style.left = (rect.left + rect.width/2) + 'px';
+                s.style.top = (rect.top + rect.height/2) + 'px';
+                s.style.setProperty('--tx', (Math.random()-0.5) * 120 + 'px');
+                s.style.setProperty('--ty', (Math.random()-0.5) * 120 + 'px');
+                document.body.appendChild(s);
+                setTimeout(() => s.remove(), 800);
+            }
+        }
+    </script>
+</body>
+</html>
